@@ -1,0 +1,8 @@
+{
+  "name": "serveur-jeu",
+  "version": "1.0.0",
+  "description": "Serveur multijoueur de Belote Coinche Expert Mobile (aucune dependance externe)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "engines": { "node": ">=18" }
+}

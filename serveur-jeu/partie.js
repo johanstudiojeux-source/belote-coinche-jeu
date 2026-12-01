@@ -12,6 +12,7 @@ const PAUSE_BOT = 900 * K;
 const PAUSE_PLI = 1400 * K;
 const DELAI_HUMAIN = 60000 * K;
 const DELAI_SUIVANTE = 20000 * K;
+const DELAI_FIN_TOURNOI = 8000 * K;
 
 class Salon {
   constructor(code, onVide) {
@@ -23,6 +24,11 @@ class Salon {
     this.scores = [0, 0];
     this.donneur = -1;
     this.minuteur = null;
+    this.publique = false;   // salon de partie rapide (joueurs au hasard)
+    this.finAttente = 0;     // heure (ms) du depart automatique
+    this.cible = CIBLE;      // points a atteindre
+    this.onFin = null;       // match de tournoi : appele avec l'equipe gagnante (0 ou 1)
+    this.infoTournoi = null; // infos affichees pendant un match de tournoi
     this.message = '';
     this.resultat = null;
     this._razManche();
@@ -89,6 +95,19 @@ class Salon {
   }
 
   // ---------------- Démarrage ----------------
+  // Partie rapide : démarre dès que 4 humains sont assis, sinon après `ms` (les places vides sont prises par des robots).
+  armerDepart(ms) {
+    if (this.phase !== 'attente') return;
+    if (this.nbHumains() >= 4) { this.finAttente = 0; this.commencer(this.hote); return; }
+    if (this.minuteur === null) {
+      this.finAttente = Date.now() + ms;
+      this._apres(ms, () => {
+        this.finAttente = 0;
+        if (this.phase === 'attente' && this.nbHumains() > 0) this.commencer(this.hote);
+      });
+    }
+  }
+
   commencer(siege) {
     if (this.phase !== 'attente' || siege !== this.hote) return;
     const noms = ['Robot Inès', 'Robot Marc', 'Robot Hugo', 'Robot Léa'];
@@ -265,7 +284,7 @@ class Salon {
     }
     this.scores[0] += gain[0];
     this.scores[1] += gain[1];
-    const fini = this.scores[0] >= CIBLE || this.scores[1] >= CIBLE;
+    const fini = this.scores[0] >= this.cible || this.scores[1] >= this.cible;
     this.resultat = {
       reussi, preneur: this.preneur, contrat: this.contrat, atout: this.atout, mult: this.mult,
       pts_plis: this.ptsManche.slice(), belote: this.rebelote ? this.beloteEquipe : -1, gain, scores: this.scores.slice(),
@@ -274,7 +293,8 @@ class Salon {
     this.message = '';
     if (fini) this.resultat.vainqueur = this.scores[0] >= this.scores[1] ? 0 : 1;
     this.diffuser();
-    this._apres(DELAI_SUIVANTE, () => this.suivante(this.hote, true));
+    if (fini && this.onFin) this._apres(DELAI_FIN_TOURNOI, () => this.onFin(this.resultat.vainqueur));
+    else this._apres(DELAI_SUIVANTE, () => this.suivante(this.hote, true));
   }
 
   suivante(siege, auto) {
@@ -329,7 +349,8 @@ class Salon {
     const ma_main = siege >= 0 ? this.mains[siege].slice() : [];
     const a_moi = (this.phase === 'jeu' && this.courant === siege) ? this.legales(siege) : [];
     return {
-      t: 'etat', code: this.code, phase: this.phase, moi: siege, hote: this.hote, cible: CIBLE,
+      t: 'etat', code: this.code, publique: this.publique,
+      reste_ms: this.finAttente ? Math.max(0, this.finAttente - Date.now()) : 0, phase: this.phase, moi: siege, hote: this.hote, cible: this.cible, tournoi: this.infoTournoi,
       sieges: this.sieges.map((s, i) => (s ? { nom: s.nom, bot: s.bot, cartes: this.mains[i].length } : null)),
       main: ma_main, legales: a_moi, pli: this.pli, dernier_pli: this.dernierPli,
       courant: this.courant, donneur: this.donneur, meilleure: this.meilleure, annonces: this.annoncesEnchere,

@@ -5,6 +5,7 @@
 // Équipes : sièges 0 et 2 contre sièges 1 et 3.
 // ---------------------------------------------------------------
 const R = require('./regles');
+const IA = require('./ia');
 
 const CIBLE = 701;
 const K = parseFloat(process.env.VITESSE_TEST || '1'); // < 1 pour accelerer les tests
@@ -35,6 +36,7 @@ class Salon {
   }
 
   _razManche() {
+    this.cerveaux = null;
     this.mains = [[], [], [], []];
     this.meilleure = null;
     this.passes = 0;
@@ -204,6 +206,7 @@ class Salon {
 
   _commencerJeu() {
     this.phase = 'jeu';
+    try { this.cerveaux = IA.creerCerveaux(this.atout, this.preneur); } catch (e) { this.cerveaux = null; }
     this.courant = (this.donneur + 1) % 4;
     this.message = '';
     this.diffuser();
@@ -236,6 +239,9 @@ class Salon {
       }
     }
     main.splice(idx, 1);
+    if (this.cerveaux) {
+      try { for (const cv of this.cerveaux) cv.observer(siege, c); } catch (e) { this.cerveaux = null; }
+    }
     this.pli.push({ id: siege, carte: c });
     if (this.pli.length < 4) {
       this.courant = (siege + 1) % 4;
@@ -331,16 +337,21 @@ class Salon {
   _agirRobot(qui) {
     const main = this.mains[qui];
     if (this.phase === 'encheres' && this.courant === qui) {
-      const c = R.robotEnchere(main, this.meilleure, qui);
+      let c;
+      try { c = IA.enchere(main, this.meilleure, qui, (this.donneur + 1) % 4); } catch (e) { c = R.robotEnchere(main, this.meilleure, qui); }
       if (!this.enchere(qui, c.valeur, c.mode)) this.enchere(qui, 0, '');
     } else if (this.phase === 'coinche' && this.question && this.question.qui === qui) {
       let oui = false;
-      if (this.question.type === 'coinche') oui = R.robotCoinche(main, this.atout, this.contrat);
-      else oui = R.robotSurcoinche(main, this.atout, this.contrat);
+      if (this.question.type === 'coinche') oui = IA.coinche(main, this.atout, this.contrat);
+      else oui = IA.surcoinche(main, this.atout, this.contrat);
       this.repondreCoinche(qui, oui);
     } else if (this.phase === 'jeu' && this.courant === qui) {
-      const c = R.robotCarte(main, this.pli, this.atout, qui, []);
-      this.jouer(qui, c);
+      let c = null;
+      if (this.cerveaux) {
+        try { c = this.cerveaux[qui].choisir(main.slice(), this.pli); } catch (e) { c = null; }
+      }
+      if (!c) c = R.robotCarte(main, this.pli, this.atout, qui, []);
+      if (!this.jouer(qui, c)) this.jouer(qui, this.legales(qui)[0]);
     }
   }
 

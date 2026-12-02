@@ -81,7 +81,16 @@ function cartesLegales(main, pli, atout, id) {
   if (estCouleur(atout)) {
     if (gagnantPli(pli, atout) % 2 === id % 2) return main.slice(); // partenaire maitre
     const at = main.filter((c) => c.couleur === atout);
-    if (at.length) return monter(at, pli, dem, atout);
+    if (at.length) {
+      const monte = monter(at, pli, dem, atout);
+      // FFB : si un adversaire a deja coupe plus haut et qu'on ne peut pas surcouper, defausse libre
+      if (pli.some((e) => e.carte.couleur === atout) && monte.length === at.length) {
+        let meilleur = 0;
+        for (const e of pli) meilleur = Math.max(meilleur, force(e.carte, dem, atout));
+        if (!at.some((a) => force(a, dem, atout) > meilleur)) return main.slice();
+      }
+      return monte;
+    }
   }
   return main.slice();
 }
